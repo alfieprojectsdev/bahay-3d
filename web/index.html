@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>House model</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f3ef,#15191c);--panel:light-dark(#ffffff,#1e2428);--ink:light-dark(#1b2126,#e9ecee);--soft:light-dark(#5d6a74,#a3afb8);--line:light-dark(#dcdfe0,#323b41);--slate:#5f6e7b;--blue:#2f7fb8;--amber:light-dark(#b4690e,#f0a845);--pin:#e0533d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Outfit,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--slate);color:#fff;padding:12px 18px;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px}
+header h1{margin:0;font-size:22px;line-height:1.1;font-weight:700}
+header p{margin:0;font-size:14px;opacity:.85}
+.unitpick{margin-left:auto;font-size:14px;display:flex;align-items:center;gap:6px}
+.unitpick select{font:inherit;padding:4px 6px;border-radius:6px;border:0;min-height:32px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 360px;height:calc(100vh - 52px);height:calc(100dvh - 52px)}
+#stage{position:relative;overflow:hidden;background:linear-gradient(#bcd8ee,#e7eef2 70%)}
+#stage canvas{display:block;touch-action:none}
+#labels{position:absolute;inset:0;pointer-events:none}
+#status{position:absolute;left:12px;top:12px;background:color-mix(in srgb,var(--panel) 90%,transparent);padding:6px 10px;border-radius:8px;font-size:14px;max-width:calc(100% - 24px)}
+#status:empty{display:none}
+aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;padding:14px 16px 40px}
+section{padding:12px 0;border-bottom:1px solid var(--line)}
+h2{font-size:15px;margin:0 0 8px;font-weight:700}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+button,select,textarea,input{font:inherit;color:inherit}
+button{background:var(--bg);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:8px 12px;cursor:pointer}
+button:hover{border-color:var(--slate)}
+button.on{background:var(--slate);color:#fff;border-color:var(--slate)}
+button.primary{background:var(--blue);color:#fff;border-color:var(--blue)}
+button.danger{color:var(--pin)}
+button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+label.chk{display:flex;align-items:center;gap:8px;min-height:40px;padding-right:12px}
+label.chk input{width:20px;height:20px;accent-color:var(--slate)}
+.tip{font-size:14px;color:var(--soft);margin:8px 0 0}
+#sel{margin-top:10px;padding:10px;border-radius:10px;background:var(--bg)}
+#sel[hidden],#pinform[hidden]{display:none}
+ol#pins{list-style:none;margin:8px 0;padding:0}
+ol#pins li{display:grid;grid-template-columns:32px minmax(0,1fr);gap:8px;padding:8px 6px;border-radius:10px;cursor:pointer}
+ol#pins li:hover,ol#pins li.cur{background:var(--bg)}
+.num{width:28px;height:28px;border-radius:50%;background:var(--pin);color:#fff;display:grid;place-items:center;font-size:13px;font-weight:700}
+.meta{font-size:13px;color:var(--soft)}
+#pinform{position:absolute;left:12px;right:12px;bottom:12px;max-width:420px;background:var(--panel);border-radius:14px;padding:14px;box-shadow:0 8px 30px #0004}
+#pinform label{display:block;font-size:14px;color:var(--soft);margin-top:8px}
+#pinform textarea,#pinform select{width:100%;font-size:16px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.pinlbl{pointer-events:auto;cursor:pointer;transform:translateY(-14px)}
+.dimlbl{font-size:12px;padding:1px 5px;border-radius:5px;background:#fffd;color:#1b2126;white-space:nowrap}
+.dimlbl.s{color:#8a4c00;background:#fff3dc}
+.dimlbl.a{color:#555;background:#eee;font-style:italic}
+.legend{display:grid;gap:4px;font-size:14px}
+.legend span b{display:inline-block;width:28px;border-top:3px solid #1b2126;margin-right:6px;vertical-align:middle}
+.legend span:nth-child(2) b{border-color:#d08a20}
+.legend span:nth-child(3) b{border-top:3px dashed #888}
+@media(max-width:899px){main{display:block;height:auto}#stage{height:62vh;height:62dvh}aside{border-left:0}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header><h1 id="h-title">House model</h1><p id="h-sub"></p><label class="unitpick">House <select id="unit" aria-label="House model"></select></label></header>
+<main>
+  <div id="stage">
+    <div id="labels"></div>
+    <div id="status">Loading the model…</div>
+    <form id="pinform" hidden>
+      <h2 id="pf-title">New repair pin</h2>
+      <div class="meta" id="pf-where"></div>
+      <label for="pf-room">Room</label>
+      <select id="pf-room"></select>
+      <label for="pf-note">What needs doing</label>
+      <textarea id="pf-note" rows="3" placeholder="e.g. Repaint, water stain near the window"></textarea>
+      <label for="pf-month">Planned month</label>
+      <select id="pf-month"></select>
+      <div class="row" style="margin-top:12px">
+        <button type="submit" class="primary">Save pin</button>
+        <button type="button" id="pf-cancel">Cancel</button>
+        <button type="button" id="pf-del" class="danger" hidden>Delete</button>
+      </div>
+    </form>
+  </div>
+  <aside>
+    <section>
+      <h2>View</h2>
+      <div class="row" id="views">
+        <button data-v="outside">Outside</button><button data-v="ground">Ground floor</button><button data-v="second">2nd floor</button><button data-v="top">Plan from above</button>
+      </div>
+    </section>
+    <section>
+      <h2>Show</h2>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="t-roof" checked>Roof</label>
+        <label class="chk"><input type="checkbox" id="t-sf" checked>2nd floor</label>
+        <label class="chk"><input type="checkbox" id="t-nb" checked>Neighbours</label>
+        <label class="chk"><input type="checkbox" id="t-furn" checked>Furniture</label>
+        <label class="chk"><input type="checkbox" id="t-dims">Dimensions</label>
+      </div>
+    </section>
+    <section>
+      <h2>Tool</h2>
+      <div class="seg" id="modes"><button data-m="look" class="on">Look around</button><button data-m="move">Move furniture</button><button data-m="pin">Add pin</button></div>
+      <p class="tip" id="tip">Drag to orbit, pinch or scroll to zoom, two fingers or right-drag to pan.</p>
+      <div id="sel" hidden>
+        <b id="sel-name"></b>
+        <div class="row" style="margin-top:8px"><button id="rot90">Turn 90°</button><button id="rot15">Turn 15°</button><button id="seldone">Done</button></div>
+      </div>
+      <div class="row" style="margin-top:10px"><button id="reset">Reset furniture to the default layout</button></div>
+    </section>
+    <section>
+      <h2>Repair pins</h2>
+      <p class="tip" id="sync">Pins are saved on this device until sharing connects.</p>
+      <ol id="pins"></ol>
+      <p class="tip" id="nopins">No pins yet. Choose Add pin, then tap a wall, floor or fixture.</p>
+      <div class="row"><button id="csv-dl">Download CSV</button><button id="csv-copy">Copy CSV</button></div>
+      <p class="tip" id="csv-msg"></p>
+    </section>
+    <section>
+      <h2>How accurate is this?</h2>
+      <div class="legend"><span><b></b>From a dimensioned drawing</span><span><b></b>~ Scaled from a brochure plan</span><span><b></b>Assumed, not on any drawing</span></div>
+      <p class="tip">Each dimension is tagged with where it came from. Values marked ~ were scaled from a sales plan, and dashed ones are typical values. Have an architect or engineer check them on site before relying on them.</p>
+    </section>
+  </aside>
+</main>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

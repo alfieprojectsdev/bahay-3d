@@ -1,0 +1,4 @@
+bpy
+ezdxf
+ifcopenshell
+numpy

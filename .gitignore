@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# bahay-3d
+# Blender backup files
+*.blend1
+# build output (python3 src/build.py writes build/<slug>/)
+build/
