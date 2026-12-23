@@ -56,16 +56,13 @@ const fromHash = decodeURIComponent(location.hash.slice(1));
 let UNIT = SLUGS.includes(fromHash) ? fromHash : (() => { try { return localStorage.getItem('house-unit'); } catch { return null; } })();
 if (!SLUGS.includes(UNIT)) UNIT = SLUGS[0];
 // storage names per house: furniture layout and repair pins
-const K = { layout: UNIT + '-layout', pins: UNIT + '-pins', col: 'pins-' + UNIT, doc: 'layout/' + UNIT };
+const keysFor = u => ({ layout: u + '-layout', pins: u + '-pins', col: 'pins-' + u, doc: 'layout/' + u });
+let K = keysFor(UNIT);
 const unitSel = $('unit');
 unitSel.innerHTML = UNITS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
 unitSel.value = UNIT;
-unitSel.onchange = () => {
-  try { localStorage.setItem('house-unit', unitSel.value); } catch {}
-  location.hash = unitSel.value;
-  location.reload();
-};
-window.addEventListener('hashchange', () => { const h = decodeURIComponent(location.hash.slice(1)); if (SLUGS.includes(h) && h !== UNIT) location.reload(); });
+unitSel.onchange = () => switchUnit(unitSel.value);
+window.addEventListener('hashchange', () => { const h = decodeURIComponent(location.hash.slice(1)); if (SLUGS.includes(h) && h !== UNIT) switchUnit(h); });
 
 // ---------------------------------------------------------------- state
 let plan = null, model = null;
@@ -107,10 +104,15 @@ async function loadModel() {
   return new Promise((res, rej) => new GLTFLoader().parse(buf.buffer, '', res, rej));
 }
 
-Promise.all([
+let loadToken = 0;
+function start() {
+  const token = ++loadToken;
+  statusEl.textContent = 'Loading the model…';
+  Promise.all([
   fetch(`plan-${UNIT}.json`).then(r => r.json()),
   loadModel(),
 ]).then(([p, gltf]) => {
+  if (token !== loadToken) return;          // another house was picked while this one loaded
   plan = p; model = gltf.scene; scene.add(model);
   $('h-title').textContent = plan.title; $('h-sub').textContent = plan.subtitle;
   document.title = plan.title.split(',')[0] + ' 3D model';
@@ -138,8 +140,24 @@ Promise.all([
   renderPins();
   setView('outside');
   statusEl.textContent = '';
-  connectDb();
-}).catch(e => { statusEl.textContent = 'The model could not load (' + String(e && e.message || e).slice(0, 80) + '). Reload the page to try again.'; console.error(e); });
+  if (dbTried) subscribeUnit(); else if (!dbStarted) { dbStarted = true; connectDb(); }
+}).catch(e => { if (token !== loadToken) return; statusEl.textContent = 'The model could not load (' + String(e && e.message || e).slice(0, 80) + '). Reload the page to try again.'; console.error(e); });
+}
+function switchUnit(u) {
+  if (!SLUGS.includes(u) || u === UNIT) return;
+  UNIT = u; K = keysFor(u); unitSel.value = u;
+  try { localStorage.setItem('house-unit', u); } catch {}
+  try { history.replaceState(null, '', '#' + u); } catch {}
+  for (const f of unsubs.splice(0)) { try { f(); } catch {} }
+  select(null);
+  $('pinform').hidden = true; editing = null;
+  if (model) { model.removeFromParent(); model = null; }
+  for (const k of Object.keys(furn)) delete furn[k];
+  for (const d of dimObjs.splice(0)) d.obj.removeFromParent();
+  pins = []; layout = {}; renderPins();
+  start();
+}
+start();
 
 // ---------------------------------------------------------------- layers and views
 const top = o => { while (o.parent && o.parent !== model) o = o.parent; return o; };
@@ -430,8 +448,11 @@ $('csv-dl').onclick = async () => {
 };
 
 // ---------------------------------------------------------------- shared storage
+let dbTried = false, dbStarted = false;
+const unsubs = [];
 async function connectDb(tries = 0) {
   if (!(window.claude && window.claude.use) && tries < 3) { setTimeout(() => connectDb(tries + 1), 1200); return; }
+  dbTried = true;
   const use = window.claude && typeof window.claude.use === 'function' ? window.claude.use.bind(window.claude) : null;
   if (!use) { $('sync').textContent = 'Pins and furniture moves are saved on this device only.'; return; }
   use('downloads').then(d => { downloads = d; }).catch(() => {});
@@ -439,17 +460,22 @@ async function connectDb(tries = 0) {
   try { d = await use('db'); } catch {}
   if (!d) { $('sync').textContent = 'Pins and furniture moves are saved on this device only.'; return; }
   db = d;
+  subscribeUnit();
+}
+function subscribeUnit() {
+  if (!db) return;
   const timer = setTimeout(() => { $('sync').textContent = 'The shared pin list cannot be reached yet. Showing pins saved on this device.'; }, 10000);
-  db.collection(K.col).onSnapshot(snap => {
+  const u1 = db.collection(K.col).onSnapshot(snap => {
     if (!snap.metadata.fromCache) { clearTimeout(timer); $('sync').textContent = 'Pins are shared with everyone who can edit this page.'; }
     pins = snap.docs.map(s => ({ ...s.data(), id: s.id }));
     saveLocal(K.pins, pins);
     renderPins();
   }, () => { clearTimeout(timer); $('sync').textContent = 'The shared pin list is unavailable. Pins are saved on this device only.'; db = null; });
-  db.doc(K.doc).onSnapshot(s => {
+  const u2 = db.doc(K.doc).onSnapshot(s => {
     if (drag) return;
     if (s.exists) { layout = { ...(s.data().items || {}) }; saveLocal(K.layout, layout); applyLayout(); }
   }, () => {});
+  for (const u of [u1, u2, () => clearTimeout(timer)]) if (typeof u === 'function') unsubs.push(u);
 }
 
 // ---------------------------------------------------------------- loop
